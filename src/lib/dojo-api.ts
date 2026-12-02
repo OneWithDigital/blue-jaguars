@@ -266,7 +266,7 @@ async function requireMember(userId: string): Promise<Role> {
   return role;
 }
 
-async function requireStaff(userId: string): Promise<Role> {
+export async function requireStaff(userId: string): Promise<Role> {
   const role = await requireMember(userId);
   if (role !== "instructor" && role !== "owner") throw new Error("Only admins can change this");
   return role;

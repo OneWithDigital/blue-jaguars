@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RentRouteImport } from './routes/rent'
 import { Route as ResetRouteImport } from './routes/reset'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiExpenseReceiptIdRouteImport } from './routes/api/expense-receipt/$id'
@@ -44,6 +45,11 @@ const LoginRoute = LoginRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RentRoute = RentRouteImport.update({
+  id: '/rent',
+  path: '/rent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetRoute = ResetRouteImport.update({
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/rent': typeof RentRoute
   '/reset': typeof ResetRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/expense-receipt/$id': typeof ApiExpenseReceiptIdRoute
@@ -96,6 +103,7 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/rent': typeof RentRoute
   '/reset': typeof ResetRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/expense-receipt/$id': typeof ApiExpenseReceiptIdRoute
@@ -110,6 +118,7 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/rent': typeof RentRoute
   '/reset': typeof ResetRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/expense-receipt/$id': typeof ApiExpenseReceiptIdRoute
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/privacy'
+    | '/rent'
     | '/reset'
     | '/api/auth/$'
     | '/api/expense-receipt/$id'
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/privacy'
+    | '/rent'
     | '/reset'
     | '/api/auth/$'
     | '/api/expense-receipt/$id'
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/privacy'
+    | '/rent'
     | '/reset'
     | '/api/auth/$'
     | '/api/expense-receipt/$id'
@@ -165,6 +177,7 @@ export interface RootRouteChildren {
   JoinRoute: typeof JoinRoute
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
+  RentRoute: typeof RentRoute
   ResetRoute: typeof ResetRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiExpenseReceiptIdRoute: typeof ApiExpenseReceiptIdRoute
@@ -208,6 +221,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rent': {
+      id: '/rent'
+      path: '/rent'
+      fullPath: '/rent'
+      preLoaderRoute: typeof RentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset': {
@@ -261,6 +281,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinRoute: JoinRoute,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
+  RentRoute: RentRoute,
   ResetRoute: ResetRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiExpenseReceiptIdRoute: ApiExpenseReceiptIdRoute,

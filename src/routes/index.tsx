@@ -4,11 +4,23 @@ import { useEffect, useState } from "react";
 import { Boot } from "@/components/boot";
 import { IntroFilm } from "@/components/intro-film";
 import { JoinStage } from "@/components/join-stage";
-import { LoginStage } from "@/components/login-stage";
+import { PublicHome } from "@/components/public-site";
 import { getMembership } from "@/lib/dojo-api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Blue Jaguars Sports Karate | Michigan sport karate team" },
+      {
+        name: "description",
+        content:
+          "Blue Jaguars Sports Karate: a Michigan sport karate team training forms, weapons and sparring. Try a class, see upcoming tournaments, or rent our studio for your yoga, Pilates or fitness class.",
+      },
+    ],
+  }),
+  component: Home,
+});
 
 function Home() {
   const { user, isPending } = useCurrentUserState();
@@ -18,8 +30,10 @@ function Home() {
     setSeen(sessionStorage.getItem("bj-intro") === "1");
   }, []);
 
-  if (seen === null) return <Boot />;
-  // The splash plays once per browser session for everyone, signed in or not.
+  if (isPending || seen === null) return <Boot />;
+  // Visitors land straight on the public site; no intro film for them.
+  if (!user) return <PublicHome />;
+  // The splash plays once per browser session for signed-in families.
   if (!seen) {
     return (
       <IntroFilm
@@ -30,9 +44,7 @@ function Home() {
       />
     );
   }
-  if (isPending) return <Boot />;
-  if (user) return <MemberDoor />;
-  return <LoginStage />;
+  return <MemberDoor />;
 }
 
 function MemberDoor() {

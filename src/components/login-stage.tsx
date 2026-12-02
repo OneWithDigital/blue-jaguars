@@ -123,6 +123,7 @@ export function LoginStage() {
       <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/88 to-ink/35" />
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col justify-end px-5 py-10 sm:justify-center sm:px-10">
         <div className="max-w-md">
+          <a href="/" className="mb-6 inline-flex min-h-11 items-center text-sm text-mute hover:text-paper">← Back to Blue Jaguars</a>
           <p className="font-display text-sm tracking-[0.35em] text-gold">BLUE JAGUARS</p>
           <h1 className="mt-2 font-display text-4xl leading-none tracking-wide sm:text-5xl">
             {joining ? "Welcome to the team" : "Sports Karate"}
