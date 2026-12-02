@@ -2,7 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errText } from "@/components/boot";
 import { getInquiries, resolveInquiry, type InquiryRow } from "@/lib/public-api";
 
-const KIND_LABEL: Record<InquiryRow["kind"], string> = { trial: "Try a class", rental: "Studio rental" };
+const KIND_LABEL: Record<InquiryRow["kind"], string> = { trial: "Visit or join", rental: "Studio rental" };
+
+function visitDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
 
 /** Desk list of requests sent from the public website (owner and admins only). */
 export function InquiryInbox() {
@@ -13,7 +19,7 @@ export function InquiryInbox() {
     <section>
       <h2 className="mb-1 font-display text-3xl tracking-wide">Website requests</h2>
       <p className="mb-3 max-w-2xl text-sm text-mute">
-        Trial class and studio rental requests from the public site. Reply by email; mark them done when handled.{" "}
+        Visit, join and studio rental requests from the public site. Reply by email; mark them done when handled.{" "}
         {inquiries.isSuccess ? (open.length ? `${open.length} open.` : "Nothing open.") : ""}
       </p>
       {inquiries.isError ? <p className="text-sm text-gold">{errText(inquiries.error)}</p> : null}
@@ -39,6 +45,7 @@ function InquiryItem({ row }: { row: InquiryRow }) {
   const when = new Date(row.created_at.replace(" ", "T"));
   const details: Array<[string, string]> = (
     [
+      ["Visit", [row.visit_class, row.visit_date ? visitDay(row.visit_date) : ""].filter(Boolean).join(" · ")],
       ["Business or group", row.organization],
       ["Class", row.activity],
       ["Ages", row.ages],
@@ -54,6 +61,7 @@ function InquiryItem({ row }: { row: InquiryRow }) {
         <span className="text-xs tracking-[0.14em] text-gold uppercase">
           {KIND_LABEL[row.kind]}
           {row.activity ? ` · ${row.activity}` : ""}
+          {row.interest ? ` · ${row.interest}` : ""}
           {Number.isNaN(when.getTime()) ? "" : ` · ${when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
         </span>
         <button

@@ -18,8 +18,26 @@ export type PublicEvent = {
   id: number;
   name: string;
   event_date: string;
+  presenter: string;
   venue: string;
   info_url: string;
+};
+
+/** A team photo chosen for the public site. No athlete names or captions. */
+export type PublicPhoto = {
+  id: number;
+  section: "training" | "competition" | "medals";
+  discipline: string;
+  event: string;
+  event_date: string;
+};
+
+/** Team totals from logged circuit results (counts only, no names). */
+export type PublicMedals = {
+  gold: number;
+  silver: number;
+  bronze: number;
+  events: number;
 };
 
 export type PublicSite = {
@@ -28,6 +46,8 @@ export type PublicSite = {
   city: string;
   classes: PublicClass[];
   events: PublicEvent[];
+  photos: PublicPhoto[];
+  medals: PublicMedals;
 };
 
 export const RENTAL_ACTIVITIES = [
@@ -42,9 +62,21 @@ export const RENTAL_ACTIVITIES = [
 
 export type InquiryKind = "trial" | "rental";
 
+export const VISIT_INTERESTS = ["Visit a class", "Join the team", "Learn more"] as const;
+
+export type PublicSchedule = {
+  classes: PublicClass[];
+  events: PublicEvent[];
+  /** Class nights that are cancelled: class id and YYYY-MM-DD day. */
+  skips: Array<{ class_id: number; day: string }>;
+};
+
 export type InquiryRow = {
   id: number;
   kind: InquiryKind;
+  interest: string;
+  visit_class: string;
+  visit_date: string;
   name: string;
   email: string;
   phone: string;
@@ -80,18 +112,77 @@ export const getPublicSite = createServerFn({ method: "GET" }).handler(async ():
     order by weekday, start_time
   `;
   const events = await sql<PublicEvent>`
-    select id, name, event_date::text as event_date, venue, info_url
+    select id, name, event_date::text as event_date, presenter, venue, info_url
     from tournaments
     where is_sample = false and event_date >= current_date
     order by event_date, name
     limit 6
   `;
+  const photos = await sql<PublicPhoto>`
+    select i.id, i.public_section as section, i.discipline,
+           a.title as event, coalesce(a.event_date::text, '') as event_date
+    from gallery_items i
+    join gallery_albums a on a.id = i.album_id
+    join gallery_blobs b on b.item_id = i.id
+    where i.public_section <> '' and i.kind = 'photo' and i.is_sample = false
+    order by i.public_order desc, i.id desc
+    limit 60
+  `;
+  const medalRows = await sql<{ gold: number; silver: number; bronze: number; events: number }>`
+    select count(*) filter (where place = 1)::int as gold,
+           count(*) filter (where place = 2)::int as silver,
+           count(*) filter (where place = 3)::int as bronze,
+           count(distinct (event_name, event_date))::int as events
+    from mskc_results
+    where is_sample = false
+  `;
+  const m = medalRows[0];
   return {
     name: settings[0]?.name || "Blue Jaguars",
     motto: settings[0]?.motto || "",
     city: settings[0]?.city || "",
     classes,
     events,
+    photos: photos.map((row) => ({ ...row, id: Number(row.id) })),
+    medals: {
+      gold: Number(m?.gold ?? 0),
+      silver: Number(m?.silver ?? 0),
+      bronze: Number(m?.bronze ?? 0),
+      events: Number(m?.events ?? 0),
+    },
+  };
+});
+
+/**
+ * Everything the public calendar needs: the weekly classes, every event from
+ * the start of last month on, and cancelled class nights in that window.
+ */
+export const getPublicSchedule = createServerFn({ method: "GET" }).handler(async (): Promise<PublicSchedule> => {
+  const sql = await getSql();
+  const classes = await sql<PublicClass>`
+    select id, weekday, start_time, end_time, title, ages, focus
+    from class_sessions
+    where is_sample = false
+    order by weekday, start_time
+  `;
+  const events = await sql<PublicEvent>`
+    select id, name, event_date::text as event_date, presenter, venue, info_url
+    from tournaments
+    where is_sample = false
+      and event_date >= (date_trunc('month', current_date) - interval '1 month')::date
+      and event_date < current_date + interval '18 months'
+    order by event_date, name
+  `;
+  const skips = await sql<{ class_id: number; day: string }>`
+    select s.class_id, s.day::text as day
+    from class_skips s
+    join class_sessions c on c.id = s.class_id and c.is_sample = false
+    where s.day >= (date_trunc('month', current_date) - interval '1 month')::date
+  `;
+  return {
+    classes,
+    events: events.map((row) => ({ ...row, id: Number(row.id) })),
+    skips: skips.map((row) => ({ class_id: Number(row.class_id), day: row.day })),
   };
 });
 
@@ -122,8 +213,17 @@ export const sendInquiry = createServerFn({ method: "POST" })
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Add an email we can reply to");
     const activity = text(raw.activity, 60);
     if (kind === "rental" && !activity) throw new Error("Pick the kind of class you'd run");
+    const interest = text(raw.interest, 40);
+    if (kind === "trial" && !(VISIT_INTERESTS as readonly string[]).includes(interest)) {
+      throw new Error("Pick what you're interested in");
+    }
+    const visitDate = text(raw.visit_date, 10);
+    if (visitDate && !/^\d{4}-\d{2}-\d{2}$/.test(visitDate)) throw new Error("Pick a visit date from the calendar");
     return {
       kind: kind as InquiryKind,
+      interest: kind === "trial" ? interest : "",
+      visit_class: kind === "trial" ? text(raw.visit_class, 80) : "",
+      visit_date: kind === "trial" ? visitDate : "",
       name,
       email,
       phone: text(raw.phone, 40),
@@ -148,9 +248,10 @@ export const sendInquiry = createServerFn({ method: "POST" })
     const sql = await getSql();
     await sql`
       insert into site_inquiries
-        (kind, name, email, phone, organization, activity, ages, preferred_times, group_size, start_when, insured, message)
+        (kind, interest, visit_class, visit_date, name, email, phone, organization, activity, ages, preferred_times,
+         group_size, start_when, insured, message)
       values
-        (${data.kind}, ${data.name}, ${data.email}, ${data.phone}, ${data.organization}, ${data.activity}, ${data.ages},
+        (${data.kind}, ${data.interest}, ${data.visit_class}, ${data.visit_date || null}, ${data.name}, ${data.email}, ${data.phone}, ${data.organization}, ${data.activity}, ${data.ages},
          ${data.preferred_times}, ${data.group_size}, ${data.start_when}, ${data.insured}, ${data.message})
     `;
     // Email the owner so requests are seen right away. A mail problem never
@@ -175,7 +276,7 @@ export const getInquiries = createServerFn({ method: "GET" })
     await requireStaff(context.userId);
     const sql = await getSql();
     return sql<InquiryRow>`
-      select id, kind, name, email, phone, organization, activity, ages, preferred_times, group_size,
+      select id, kind, interest, visit_class, coalesce(visit_date::text, '') as visit_date, name, email, phone, organization, activity, ages, preferred_times, group_size,
              start_when, insured, message, resolved, created_at::text as created_at
       from site_inquiries
       order by resolved asc, created_at desc

@@ -93,7 +93,7 @@ export async function sendFeedbackNotice(to: string, note: {
   });
 }
 
-const INQUIRY_NAME: Record<string, string> = { trial: "Try a class", rental: "Studio rental" };
+const INQUIRY_NAME: Record<string, string> = { trial: "Visit or join", rental: "Studio rental" };
 
 /**
  * Tell the owner someone sent a request from the public website. The subject
@@ -102,6 +102,9 @@ const INQUIRY_NAME: Record<string, string> = { trial: "Try a class", rental: "St
  */
 export async function sendInquiryNotice(to: string, note: {
   kind: string;
+  interest: string;
+  visit_class: string;
+  visit_date: string;
   name: string;
   email: string;
   phone: string;
@@ -116,6 +119,9 @@ export async function sendInquiryNotice(to: string, note: {
 }): Promise<void> {
   const kind = INQUIRY_NAME[note.kind] ?? "Request";
   const rows: Array<[string, string]> = [
+    ["Interested in", note.interest],
+    ["Class to visit", note.visit_class],
+    ["Visit date", note.visit_date],
     ["Name", note.name],
     ["Email", note.email],
     ["Phone", note.phone],
@@ -127,7 +133,7 @@ export async function sendInquiryNotice(to: string, note: {
     ["Hoping to start", note.start_when],
     ["Liability insurance", note.insured],
   ].filter((row): row is [string, string] => Boolean(row[1]));
-  const detail = note.kind === "rental" && note.activity ? ` · ${note.activity}` : "";
+  const detail = note.kind === "rental" ? (note.activity ? ` · ${note.activity}` : "") : note.interest ? ` · ${note.interest}` : "";
   await sendMail({
     to,
     replyTo: note.email,

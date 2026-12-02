@@ -1,15 +1,21 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { errText } from "@/components/boot";
-import { clock, DISCIPLINES, WEEKDAYS } from "@/lib/dojo";
+import { addDaysISO, clock, DISCIPLINES, localDateISO, WEEKDAYS } from "@/lib/dojo";
 import {
+  getPublicSchedule,
   getPublicSite,
   RENTAL_ACTIVITIES,
   sendInquiry,
+  VISIT_INTERESTS,
   type InquiryKind,
   type PublicClass,
   type PublicEvent,
+  type PublicMedals,
+  type PublicPhoto,
+  type PublicSchedule,
 } from "@/lib/public-api";
 
 const field = "w-full rounded-lg border border-line bg-ink px-3 py-3 text-paper placeholder:text-mute/60";
@@ -25,9 +31,10 @@ function usePublicSite() {
 function PublicHeader() {
   const [open, setOpen] = useState(false);
   const links: Array<{ label: string; to: string; hash?: string }> = [
-    { label: "The team", to: "/", hash: "team" },
+    { label: "Our story", to: "/", hash: "story" },
     { label: "Classes", to: "/", hash: "classes" },
-    { label: "Tournaments", to: "/", hash: "events" },
+    { label: "Schedule", to: "/schedule" },
+    { label: "Visit", to: "/", hash: "visit" },
     { label: "Rent the studio", to: "/rent" },
   ];
   return (
@@ -87,7 +94,8 @@ function PublicFooter({ name }: { name: string }) {
           <span className="font-display tracking-[0.2em] text-paper">{name.toUpperCase()}</span> Sports Karate
         </p>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
-          <Link to="/" hash="try" className="hover:text-paper">Try a class</Link>
+          <Link to="/" hash="visit" className="hover:text-paper">Visit or join</Link>
+          <Link to="/schedule" className="hover:text-paper">Schedule</Link>
           <Link to="/rent" className="hover:text-paper">Rent the studio</Link>
           <Link to="/login" className="hover:text-paper">Parents sign in</Link>
           <Link to="/privacy" className="hover:text-paper">Privacy</Link>
@@ -174,7 +182,7 @@ export function PublicHome() {
             : "Blue Jaguars is a sport karate team for kids and families, training together and competing on the tournament circuit."
         }
       >
-        <PrimaryLink to="/" hash="try">Try a class</PrimaryLink>
+        <PrimaryLink to="/" hash="visit">Book a visit</PrimaryLink>
         <GhostLink to="/rent">Rent the studio</GhostLink>
       </Hero>
 
@@ -195,13 +203,20 @@ export function PublicHome() {
         </ul>
       </section>
 
+      <StorySection medals={data?.medals} photos={data?.photos ?? []} />
+
       {data?.classes.length ? (
         <section id="classes" className="scroll-mt-20 border-y border-line/60 bg-panel/40">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
             <p className={kicker}>Classes</p>
             <h2 className={`${sectionTitle} mt-2`}>Weekly training</h2>
-            <p className="mt-4 max-w-2xl text-mute">New athletes are welcome to try a class before joining. Send a request below and we'll find the right one.</p>
+            <p className="mt-4 max-w-2xl text-mute">New athletes are welcome to visit a class before joining. Pick one in the form below and we'll confirm.</p>
             <ClassList classes={data.classes} />
+            <p className="mt-6">
+              <Link to="/schedule" className="inline-flex min-h-11 items-center text-blue hover:underline">
+                See the month calendar →
+              </Link>
+            </p>
           </div>
         </section>
       ) : (
@@ -213,6 +228,11 @@ export function PublicHome() {
           <p className={kicker}>On the road</p>
           <h2 className={`${sectionTitle} mt-2`}>Upcoming tournaments</h2>
           <EventList events={data.events} />
+          <p className="mt-6">
+            <Link to="/schedule" hash="tournaments" className="inline-flex min-h-11 items-center text-blue hover:underline">
+              Full tournament schedule →
+            </Link>
+          </p>
         </section>
       ) : (
         <div id="events" />
@@ -234,20 +254,198 @@ export function PublicHome() {
         </div>
       </section>
 
-      <section id="try" className="scroll-mt-20 border-t border-line/60 bg-panel/40">
+      <section id="visit" className="scroll-mt-20 border-t border-line/60 bg-panel/40">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-8 lg:grid-cols-[1fr_1.2fr]">
           <div>
             <p className={kicker}>Get started</p>
-            <h2 className={`${sectionTitle} mt-2`}>Try a class</h2>
+            <h2 className={`${sectionTitle} mt-2`}>Visit or join</h2>
             <p className="mt-4 text-mute">
-              Tell us a little about your athlete and we'll reply with a class time to come try. Ask us about family
-              membership while you're here.
+              Thinking about competition karate for your family? Tell us a little about your athlete and pick a class to
+              visit. We'll follow up to confirm a time, answer your questions and talk about joining the team.
             </p>
+            <ul className="mt-6 space-y-2 text-sm text-paper/85">
+              <li className="flex gap-3"><span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-gold" />Watch or join a class with the team</li>
+              <li className="flex gap-3"><span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-gold" />Meet the instructors and see the dojo</li>
+              <li className="flex gap-3"><span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-gold" />Ask about membership and the tournament season</li>
+            </ul>
           </div>
           <InquiryForm kind="trial" />
         </div>
       </section>
     </PublicShell>
+  );
+}
+
+/* --------------------------------------------- story and photo wall */
+
+const SECTION_LABEL: Record<PublicPhoto["section"], string> = {
+  training: "In the dojo",
+  competition: "Competition",
+  medals: "Medals",
+};
+
+function StorySection({ medals, photos }: { medals?: PublicMedals; photos: PublicPhoto[] }) {
+  const totalMedals = medals ? medals.gold + medals.silver + medals.bronze : 0;
+  return (
+    <section id="story" className="scroll-mt-20 border-t border-line/60">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+        <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-end">
+          <div>
+            <p className={kicker}>Our story</p>
+            <h2 className={`${sectionTitle} mt-2`}>
+              Built for the
+              <br />
+              <span className="text-gold">competition floor</span>
+            </h2>
+          </div>
+          <div className="space-y-4 text-paper/85">
+            <p>
+              Competition-focused karate is hard to find in our area. At Blue Jaguars it is the heart of what we do.
+              Athletes still earn their belts, but every class is built around getting them ready to step into the ring.
+            </p>
+            <p>
+              Our athletes compete in forms, weapons and sparring on the Michigan Sport Karate Circuit and at national
+              events. They learn to perform under pressure, win and lose with respect, and cheer for their teammates.
+            </p>
+          </div>
+        </div>
+
+        {totalMedals > 0 ? (
+          <dl className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat label="Gold medals" value={medals!.gold} tone="text-belt-yellow" />
+            <Stat label="Silver medals" value={medals!.silver} tone="text-paper" />
+            <Stat label="Bronze medals" value={medals!.bronze} tone="text-belt-orange" />
+            <Stat label="Tournaments" value={medals!.events} tone="text-blue" />
+          </dl>
+        ) : null}
+
+        {photos.length ? <PhotoWall photos={photos} /> : null}
+      </div>
+    </section>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return (
+    <div className="rounded-card border border-line bg-panel px-5 py-4">
+      <dd className={`font-display text-5xl leading-none tabular-nums ${tone}`}>{value}</dd>
+      <dt className="mt-1 text-xs tracking-[0.16em] text-mute uppercase">{label}</dt>
+    </div>
+  );
+}
+
+function photoLabel(photo: PublicPhoto): string {
+  return [SECTION_LABEL[photo.section], photo.discipline, photo.event].filter(Boolean).join(" · ");
+}
+
+function PhotoWall({ photos }: { photos: PublicPhoto[] }) {
+  const sections = (Object.keys(SECTION_LABEL) as PublicPhoto["section"][]).filter((key) =>
+    photos.some((photo) => photo.section === key),
+  );
+  const [filter, setFilter] = useState<PublicPhoto["section"] | "all">("all");
+  const [openAt, setOpenAt] = useState<number | null>(null);
+  const shown = filter === "all" ? photos : photos.filter((photo) => photo.section === filter);
+  const current = openAt === null ? null : shown[openAt];
+
+  return (
+    <div className="mt-12">
+      {sections.length > 1 ? (
+        <div role="group" aria-label="Show photos" className="mb-5 flex flex-wrap gap-2">
+          {(["all", ...sections] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={filter === key}
+              onClick={() => {
+                setFilter(key);
+                setOpenAt(null);
+              }}
+              className={
+                "min-h-11 rounded-full border px-4 text-sm " +
+                (filter === key ? "border-blue bg-blue text-ink" : "border-line text-mute hover:text-paper")
+              }
+            >
+              {key === "all" ? "All photos" : SECTION_LABEL[key]}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        {shown.map((photo, index) => (
+          <li key={photo.id} className={index === 0 && shown.length > 4 ? "col-span-2 row-span-2" : ""}>
+            <button
+              type="button"
+              onClick={() => setOpenAt(index)}
+              className="group relative block aspect-square w-full overflow-hidden rounded-xl border border-line bg-panel"
+            >
+              <img
+                src={`/api/public-photo/${photo.id}?size=thumb`}
+                alt={photoLabel(photo)}
+                loading="lazy"
+                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+              />
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 to-transparent px-3 pt-8 pb-2 text-left text-xs tracking-[0.12em] text-paper uppercase">
+                {SECTION_LABEL[photo.section]}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <Dialog.Root open={current !== null} onOpenChange={(open) => { if (!open) setOpenAt(null); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/90" />
+          <Dialog.Content
+            className="fixed inset-0 z-50 flex flex-col p-4 text-paper sm:p-8"
+            onKeyDown={(event) => {
+              if (openAt === null) return;
+              if (event.key === "ArrowRight" && openAt < shown.length - 1) setOpenAt(openAt + 1);
+              if (event.key === "ArrowLeft" && openAt > 0) setOpenAt(openAt - 1);
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <Dialog.Title className="font-display text-2xl tracking-wide">
+                  {current ? SECTION_LABEL[current.section] : ""}
+                </Dialog.Title>
+                <Dialog.Description className="text-sm text-mute">
+                  {current ? [current.discipline, current.event, current.event_date ? eventDate(current.event_date) : ""].filter(Boolean).join(" · ") || "Blue Jaguars" : ""}
+                </Dialog.Description>
+              </div>
+              <Dialog.Close className="grid size-11 shrink-0 place-items-center rounded-lg border border-line text-xl" aria-label="Close photo">
+                ×
+              </Dialog.Close>
+            </div>
+            <div className="flex min-h-0 flex-1 items-center justify-center py-4">
+              {current ? (
+                <img src={`/api/public-photo/${current.id}`} alt={photoLabel(current)} className="max-h-full max-w-full rounded-xl object-contain" />
+              ) : null}
+            </div>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={openAt === null || openAt === 0}
+                onClick={() => setOpenAt((value) => (value === null ? value : value - 1))}
+                className="min-h-11 rounded-full border border-line px-5 text-sm disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="text-sm text-mute tabular-nums">
+                {openAt === null ? "" : `${openAt + 1} of ${shown.length}`}
+              </span>
+              <button
+                type="button"
+                disabled={openAt === null || openAt >= shown.length - 1}
+                onClick={() => setOpenAt((value) => (value === null ? value : value + 1))}
+                className="min-h-11 rounded-full border border-line px-5 text-sm disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </div>
   );
 }
 
@@ -430,6 +628,9 @@ function BusyWeek({ classes }: { classes: PublicClass[] }) {
 /* --------------------------------------------------------- request forms */
 
 type FormState = {
+  interest: string;
+  visit_class: string;
+  visit_date: string;
   name: string;
   email: string;
   phone: string;
@@ -445,6 +646,9 @@ type FormState = {
 };
 
 const EMPTY: FormState = {
+  interest: "Visit a class",
+  visit_class: "",
+  visit_date: "",
   name: "",
   email: "",
   phone: "",
@@ -471,6 +675,73 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+/** Next few dates a weekly class meets, starting today. */
+function nextClassDates(weekday: number, count: number): string[] {
+  const today = localDateISO();
+  const [y, m, d] = today.split("-").map(Number);
+  const offset = (weekday - new Date(y, m - 1, d).getDay() + 7) % 7;
+  return Array.from({ length: count }, (_, index) => addDaysISO(today, offset + index * 7));
+}
+
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+function classLabel(item: PublicClass): string {
+  return `${WEEKDAYS[item.weekday]} ${clock(item.start_time)} · ${item.title}${item.ages ? ` (${item.ages})` : ""}`;
+}
+
+function VisitPicker({ form, set }: { form: FormState; set: (key: keyof FormState) => (value: string) => void }) {
+  const site = usePublicSite();
+  const classes = site.data?.classes ?? [];
+  const picked = classes.find((item) => classLabel(item) === form.visit_class) ?? null;
+  const dates = picked ? nextClassDates(picked.weekday, 6) : [];
+  if (!classes.length) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Day you'd like to visit" hint="optional">
+          <input type="date" min={localDateISO()} className={field} value={form.visit_date} onChange={(e) => set("visit_date")(e.target.value)} />
+        </Field>
+        <Field label="Best time of day" hint="optional">
+          <input className={field} value={form.preferred_times} onChange={(e) => set("preferred_times")(e.target.value)} placeholder="e.g. after school" />
+        </Field>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Class to visit">
+        <select
+          className={field}
+          value={form.visit_class}
+          onChange={(e) => {
+            set("visit_class")(e.target.value);
+            set("visit_date")("");
+          }}
+        >
+          <option value="">Not sure yet, help me pick</option>
+          {classes.map((item) => (
+            <option key={item.id} value={classLabel(item)}>
+              {classLabel(item)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Date" hint={picked ? undefined : "pick a class first"}>
+        <select disabled={!picked} className={`${field} disabled:opacity-50`} value={form.visit_date} onChange={(e) => set("visit_date")(e.target.value)}>
+          <option value="">{picked ? "Any upcoming week" : "—"}</option>
+          {dates.map((day) => (
+            <option key={day} value={day}>
+              {shortDate(day)}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </div>
+  );
+}
+
 export function InquiryForm({ kind }: { kind: InquiryKind }) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const set = (key: keyof FormState) => (value: string) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -490,7 +761,11 @@ export function InquiryForm({ kind }: { kind: InquiryKind }) {
         <h3 className="mt-2 font-display text-3xl tracking-wide">Thanks, {form.name.split(" ")[0] || "friend"}!</h3>
         <p className="mt-3 text-mute">
           We'll reply to <span className="text-paper">{form.email}</span>
-          {kind === "rental" ? " to talk about open times and next steps." : " with a class time for your athlete to try."}
+          {kind === "rental"
+            ? " to talk about open times and next steps."
+            : form.interest === "Visit a class"
+              ? " to confirm your visit."
+              : " with answers and next steps."}
         </p>
       </div>
     );
@@ -499,6 +774,32 @@ export function InquiryForm({ kind }: { kind: InquiryKind }) {
   const rental = kind === "rental";
   return (
     <form onSubmit={onSubmit} className="space-y-4 rounded-card border border-line bg-ink p-5 sm:p-6" noValidate={false}>
+      {!rental ? (
+        <fieldset>
+          <legend className="mb-2 text-sm text-paper">I'm interested in</legend>
+          <div className="flex flex-wrap gap-2">
+            {VISIT_INTERESTS.map((choice) => (
+              <label
+                key={choice}
+                className={
+                  "inline-flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue " +
+                  (form.interest === choice ? "border-blue bg-blue text-ink" : "border-line text-mute hover:text-paper")
+                }
+              >
+                <input
+                  type="radio"
+                  name={`interest-${kind}`}
+                  value={choice}
+                  checked={form.interest === choice}
+                  onChange={() => set("interest")(choice)}
+                  className="sr-only"
+                />
+                {choice}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Your name">
           <input required minLength={2} className={field} value={form.name} onChange={(e) => set("name")(e.target.value)} autoComplete="name" />
@@ -556,9 +857,11 @@ export function InquiryForm({ kind }: { kind: InquiryKind }) {
             </Field>
           </div>
         </>
+      ) : form.interest === "Visit a class" ? (
+        <VisitPicker form={form} set={set} />
       ) : (
-        <Field label="Best days to try a class" hint="optional">
-          <input className={field} value={form.preferred_times} onChange={(e) => set("preferred_times")(e.target.value)} placeholder="e.g. weeknights" />
+        <Field label="Best time to reach you" hint="optional">
+          <input className={field} value={form.preferred_times} onChange={(e) => set("preferred_times")(e.target.value)} placeholder="e.g. weekday evenings" />
         </Field>
       )}
 
@@ -584,7 +887,7 @@ export function InquiryForm({ kind }: { kind: InquiryKind }) {
         disabled={send.isPending}
         className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-blue px-6 font-semibold text-ink disabled:opacity-60 sm:w-auto"
       >
-        {send.isPending ? "Sending…" : rental ? "Send rental request" : "Request a trial class"}
+        {send.isPending ? "Sending…" : rental ? "Send rental request" : form.interest === "Visit a class" ? "Request a visit" : "Send"}
       </button>
       <p className="text-xs text-mute">
         We only use your details to reply to this request. See our{" "}
@@ -594,5 +897,226 @@ export function InquiryForm({ kind }: { kind: InquiryKind }) {
         .
       </p>
     </form>
+  );
+}
+
+/* ---------------------------------------------------------- schedule page */
+
+type DayEntry =
+  | { type: "class"; key: string; time: string; title: string; detail: string }
+  | { type: "event"; key: string; title: string; detail: string; url: string };
+
+function monthKey(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+function shiftMonth(key: string, by: number): string {
+  const [y, m] = key.split("-").map(Number);
+  const date = new Date(y, m - 1 + by, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthTitle(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function entriesFor(day: string, schedule: PublicSchedule): DayEntry[] {
+  const [y, m, d] = day.split("-").map(Number);
+  const weekday = new Date(y, m - 1, d).getDay();
+  const events: DayEntry[] = schedule.events
+    .filter((event) => event.event_date === day)
+    .map((event) => ({
+      type: "event",
+      key: `e${event.id}`,
+      title: event.name,
+      detail: [event.presenter, event.venue].filter(Boolean).join(" · "),
+      url: event.info_url,
+    }));
+  const classes: DayEntry[] = schedule.classes
+    .filter((item) => item.weekday === weekday && !schedule.skips.some((skip) => skip.class_id === item.id && skip.day === day))
+    .map((item) => ({
+      type: "class",
+      key: `c${item.id}`,
+      time: clock(item.start_time),
+      title: item.title,
+      detail: `${clock(item.start_time)} to ${clock(item.end_time)}${item.ages ? ` · ${item.ages}` : ""}`,
+    }));
+  return [...events, ...classes];
+}
+
+export function SchedulePage() {
+  const schedule = useQuery({ queryKey: ["public-schedule"], queryFn: () => getPublicSchedule(), staleTime: 5 * 60_000 });
+  const today = localDateISO();
+  const thisMonth = monthKey(today);
+  const [month, setMonth] = useState(thisMonth);
+  const data = schedule.data;
+  const upcoming = (data?.events ?? []).filter((event) => event.event_date >= today);
+
+  return (
+    <PublicShell>
+      <section className="border-b border-line/60">
+        <div className="mx-auto max-w-6xl px-4 pt-14 pb-10 sm:px-8">
+          <p className={kicker}>Schedule</p>
+          <h1 className="mt-2 font-display text-5xl leading-none tracking-wide sm:text-6xl">What's happening at the dojo</h1>
+          <p className="mt-4 max-w-2xl text-mute">
+            Weekly classes, tournaments and team events. Want to come see a class?{" "}
+            <Link to="/" hash="visit" className="text-blue underline">
+              Book a visit
+            </Link>
+            .
+          </p>
+          <div className="mt-6 flex flex-wrap gap-4 text-sm">
+            <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-blue" />Class</span>
+            <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-gold" />Tournament or event</span>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="month-title" className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 id="month-title" className="font-display text-3xl tracking-wide sm:text-4xl" aria-live="polite">
+            {monthTitle(month)}
+          </h2>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setMonth((key) => shiftMonth(key, -1))}
+              disabled={month <= shiftMonth(thisMonth, -1)}
+              className="min-h-11 rounded-full border border-line px-4 text-sm disabled:opacity-40"
+              aria-label="Previous month"
+            >
+              ←
+            </button>
+            {month !== thisMonth ? (
+              <button type="button" onClick={() => setMonth(thisMonth)} className="min-h-11 rounded-full border border-line px-4 text-sm">
+                Today
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setMonth((key) => shiftMonth(key, 1))}
+              disabled={month >= shiftMonth(thisMonth, 12)}
+              className="min-h-11 rounded-full border border-line px-4 text-sm disabled:opacity-40"
+              aria-label="Next month"
+            >
+              →
+            </button>
+          </div>
+        </div>
+        {schedule.isError ? <p className="text-gold">{errText(schedule.error)}</p> : null}
+        {data ? <MonthView month={month} today={today} schedule={data} /> : <p className="text-mute">Loading the calendar…</p>}
+      </section>
+
+      <section id="tournaments" className="scroll-mt-20 border-t border-line/60 bg-panel/40">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+          <p className={kicker}>On the road</p>
+          <h2 className={`${sectionTitle} mt-2`}>Tournaments and events</h2>
+          <p className="mt-4 max-w-2xl text-mute">Every event on the team calendar. Follow the event link for divisions, rules and registration.</p>
+          {upcoming.length ? <EventList events={upcoming} /> : <p className="mt-6 text-mute">{data ? "No upcoming events posted yet." : ""}</p>}
+        </div>
+      </section>
+    </PublicShell>
+  );
+}
+
+function MonthView({ month, today, schedule }: { month: string; today: string; schedule: PublicSchedule }) {
+  const [y, m] = month.split("-").map(Number);
+  const first = new Date(y, m - 1, 1);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const lead = first.getDay();
+  const days = Array.from({ length: daysInMonth }, (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`);
+  const cells: Array<string | null> = [...Array.from({ length: lead }, () => null), ...days];
+  while (cells.length % 7) cells.push(null);
+  const agenda = days
+    .filter((day) => day >= today || monthKey(today) !== month)
+    .map((day) => ({ day, entries: entriesFor(day, schedule) }))
+    .filter((row) => row.entries.length);
+
+  return (
+    <>
+      {/* Phone: a day-by-day list. */}
+      <ol className="space-y-3 md:hidden">
+        {agenda.length ? (
+          agenda.map(({ day, entries }) => (
+            <li key={day} className={"rounded-card border bg-panel p-4 " + (day === today ? "border-blue" : "border-line")}>
+              <p className="text-xs tracking-[0.16em] text-gold uppercase">
+                {shortDate(day)}
+                {day === today ? " · Today" : ""}
+              </p>
+              <ul className="mt-2 space-y-2">
+                {entries.map((entry) => (
+                  <li key={entry.key} className="flex gap-3">
+                    <span aria-hidden="true" className={"mt-1.5 size-2.5 shrink-0 rounded-full " + (entry.type === "class" ? "bg-blue" : "bg-gold")} />
+                    <span>
+                      <span className="block text-paper">{entry.title}</span>
+                      {entry.detail ? <span className="block text-sm text-mute">{entry.detail}</span> : null}
+                      {entry.type === "event" && entry.url ? (
+                        <a href={entry.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm text-blue underline">
+                          Event info
+                        </a>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))
+        ) : (
+          <li className="text-mute">Nothing else on the calendar this month.</li>
+        )}
+      </ol>
+
+      {/* Tablet and up: the month grid. */}
+      <div className="hidden overflow-hidden rounded-card border border-line md:block">
+        <div className="grid grid-cols-7 border-b border-line bg-panel text-center text-xs tracking-[0.16em] text-mute uppercase">
+          {WEEKDAYS.map((label) => (
+            <div key={label} className="py-2">
+              {label}
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7">
+          {cells.map((day, index) => {
+            if (!day) return <div key={`blank-${index}`} className="min-h-28 border-r border-b border-line/50 bg-ink/40" />;
+            const entries = entriesFor(day, schedule);
+            const past = day < today;
+            return (
+              <div
+                key={day}
+                className={
+                  "min-h-28 border-r border-b border-line/50 p-1.5 " + (past ? "opacity-45" : "") + (day === today ? " bg-blue/10" : "")
+                }
+              >
+                <p className={"mb-1 text-right text-xs tabular-nums " + (day === today ? "font-semibold text-blue" : "text-mute")}>
+                  {Number(day.slice(8))}
+                </p>
+                <ul className="space-y-1">
+                  {entries.map((entry) => (
+                    <li
+                      key={entry.key}
+                      title={`${entry.title}${entry.detail ? ` · ${entry.detail}` : ""}`}
+                      className={
+                        "rounded px-1.5 py-1 text-xs leading-tight break-words " +
+                        (entry.type === "class" ? "bg-blue/15 text-paper" : "bg-gold/20 font-semibold text-paper")
+                      }
+                    >
+                      {entry.type === "class" ? (
+                        <>
+                          <span className="block text-[0.7rem] text-blue">{entry.time}</span>
+                          {entry.title}
+                        </>
+                      ) : (
+                        entry.title
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
   );
 }

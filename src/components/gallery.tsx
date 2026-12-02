@@ -14,11 +14,13 @@ import {
   getGalleryFile,
   disconnectYouTube,
   getYouTubeLink,
+  setGalleryPublic,
   syncYouTubeNow,
   updateGalleryItem,
   upsertGalleryAlbum,
   type GalleryAlbum,
   type GalleryItem,
+  type PublicSection,
 } from "@/lib/gallery-api";
 
 const field =
@@ -277,6 +279,7 @@ export function Gallery({ staff, athletes }: { staff: boolean; athletes: string[
 
       {openItem ? (
         <Viewer
+          staff={staff}
           item={openItem}
           album={albums.find((album) => album.id === openItem.album_id) ?? null}
           hasPrev={openIndex > 0}
@@ -404,6 +407,7 @@ function ItemGrid({ items, onOpen }: { items: GalleryItem[]; onOpen: (id: number
 }
 
 function Viewer({
+  staff,
   item,
   album,
   hasPrev,
@@ -413,6 +417,7 @@ function Viewer({
   onClose,
   onEdit,
 }: {
+  staff: boolean;
   item: GalleryItem;
   album: GalleryAlbum | null;
   hasPrev: boolean;
@@ -452,6 +457,7 @@ function Viewer({
             <VideoPlayer url={media} title={item.title} poster={item.poster} />
           )}
           {item.caption ? <p className="mt-3 text-sm text-mute">{item.caption}</p> : null}
+          {staff && item.kind === "photo" && item.has_file && !item.is_sample ? <PublicPick item={item} /> : null}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="button" disabled={!hasPrev} onClick={onPrev} className="min-h-11 rounded-full border border-line px-4 text-sm disabled:opacity-40">
               Previous
@@ -471,6 +477,51 @@ function Viewer({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+const PUBLIC_CHOICES: Array<{ value: PublicSection; label: string }> = [
+  { value: "", label: "Team only" },
+  { value: "training", label: "In the dojo" },
+  { value: "competition", label: "Competition" },
+  { value: "medals", label: "Medals" },
+];
+
+/** Owner and admins: put this photo on the public website, or keep it team-only. */
+function PublicPick({ item }: { item: GalleryItem }) {
+  const refresh = useRefreshGallery();
+  const save = useMutation({
+    mutationFn: (section: PublicSection) => setGalleryPublic({ data: { id: item.id, section } }),
+    onSuccess: () => refresh(),
+  });
+  const current = save.isPending ? save.variables : item.public_section;
+  return (
+    <fieldset className="mt-4 rounded-xl border border-line p-3">
+      <legend className="px-1 text-xs tracking-[0.14em] text-mute uppercase">Public website</legend>
+      <div className="flex flex-wrap gap-2">
+        {PUBLIC_CHOICES.map((choice) => (
+          <button
+            key={choice.value || "none"}
+            type="button"
+            aria-pressed={current === choice.value}
+            disabled={save.isPending}
+            onClick={() => save.mutate(choice.value)}
+            className={
+              "min-h-11 rounded-full border px-4 text-sm disabled:opacity-60 " +
+              (current === choice.value ? "border-blue bg-blue text-ink" : "border-line text-mute")
+            }
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-mute">
+        {current
+          ? "Shows on the public homepage. Athlete name, title and note stay team-only; visitors see the section, discipline and event."
+          : "Only signed-in families can see this photo. Pick a section to show it on the public homepage."}
+      </p>
+      {save.isError ? <p className="mt-2 text-sm text-gold">{errText(save.error)}</p> : null}
+    </fieldset>
   );
 }
 
