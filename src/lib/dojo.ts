@@ -12,6 +12,7 @@ export const SECTIONS = [
   "roster",
   "gear",
   "desk",
+  "studio",
   "books",
 ] as const;
 
