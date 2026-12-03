@@ -88,8 +88,8 @@ function PrivacyPage() {
         <section className="space-y-2">
           <h2 className="font-display text-2xl tracking-wide">Cookies and storage</h2>
           <p>
-            We use a sign-in cookie to keep you logged in, and your browser remembers whether you have already
-            watched the intro. Nothing else is stored in your browser.
+            We use a sign-in cookie to keep you logged in. Your browser also keeps a few small settings for this
+            site, such as a team code from a join link. Nothing is used for tracking or advertising.
           </p>
         </section>
 

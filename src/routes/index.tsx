@@ -1,12 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 import { Boot } from "@/components/boot";
-import { IntroFilm } from "@/components/intro-film";
 import { JoinStage } from "@/components/join-stage";
 import { PublicHome } from "@/components/public-site";
 import { getMembership } from "@/lib/dojo-api";
-import { introSeen, markIntroSeen } from "@/lib/intro-seen";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 export const Route = createFileRoute("/")({
@@ -25,26 +22,9 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const { user, isPending } = useCurrentUserState();
-  const [seen, setSeen] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    setSeen(introSeen());
-  }, []);
-
-  if (isPending || seen === null) return <Boot />;
-  // Visitors land straight on the public site; no intro film for them.
+  if (isPending) return <Boot />;
+  // Visitors see the public site; signed-in families go to the team room.
   if (!user) return <PublicHome />;
-  // The splash plays once per device for signed-in families.
-  if (!seen) {
-    return (
-      <IntroFilm
-        onDone={() => {
-          markIntroSeen();
-          setSeen(true);
-        }}
-      />
-    );
-  }
   return <MemberDoor />;
 }
 
