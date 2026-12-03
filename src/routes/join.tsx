@@ -24,7 +24,7 @@ function JoinLink() {
     } catch {
       // storage unavailable
     }
-    window.location.replace("/");
+    window.location.replace("/login");
   }, [code]);
   return <Boot label="Opening the team room" />;
 }

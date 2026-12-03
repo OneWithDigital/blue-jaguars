@@ -1,13 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 const CONTACT_EMAIL = "erikedgington@gmail.com";
-const UPDATED = "October 9, 2026";
+const UPDATED = "December 1, 2026";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
       { title: "Privacy | Blue Jaguars" },
-      { name: "description", content: "How the Blue Jaguars team room handles family and athlete information." },
+      { name: "description", content: "How Blue Jaguars handles family, athlete and website request information." },
     ],
   }),
   component: PrivacyPage,
@@ -26,9 +26,20 @@ function PrivacyPage() {
         <section className="space-y-2">
           <h2 className="font-display text-2xl tracking-wide">Who we are</h2>
           <p>
-            The Blue Jaguars team room is a private site for the families and instructors of the Blue Jaguars
-            sport karate team in Michigan. It is not open to the public. You need an invitation code from the
-            team to see anything inside.
+            Blue Jaguars is a sport karate team in Michigan. Our public pages show what the team does, its
+            weekly class times and upcoming tournaments. The team room behind them is a private site for our
+            families and instructors. It is not open to the public; you need an invitation code from the team to
+            see anything inside.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="font-display text-2xl tracking-wide">Requests from the public pages</h2>
+          <p>
+            When you ask to try a class or to rent the studio, we keep what you send (your name, email, optional
+            phone and the details of your request) so the owner and instructors can reply. It is emailed to the
+            team owner and visible only to the owner and instructors. We use it only to answer you and arrange
+            what you asked about, and we delete it on request.
           </p>
         </section>
 
@@ -102,7 +113,7 @@ function PrivacyPage() {
 
         <p>
           <Link to="/" className="text-gold underline">
-            Back to the team room
+            Back to Blue Jaguars
           </Link>
         </p>
       </article>

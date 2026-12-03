@@ -104,6 +104,7 @@ import {
 import { Boot, errText } from "@/components/boot";
 import { Gallery, LatestFilm } from "@/components/gallery";
 import { FeedbackButton, FeedbackInbox, FeedbackSheet, TourButton, WelcomeTour } from "@/components/welcome";
+import { InquiryInbox } from "@/components/inquiry-inbox";
 import { JoinLinkCard } from "@/components/join-link";
 import { Books } from "@/components/books";
 
@@ -1766,6 +1767,7 @@ function Desk({ data }: { data: PortalData }) {
       <WifiForm settings={data.settings} />
       <DuesLedger data={data} />
       <FeedbackInbox rows={data.feedback} />
+      <InquiryInbox />
       <KeyRoster data={data} />
       {owner ? <SettingsForm settings={data.settings} /> : null}
       <section>

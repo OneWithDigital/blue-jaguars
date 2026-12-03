@@ -14,9 +14,12 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RentRouteImport } from './routes/rent'
 import { Route as ResetRouteImport } from './routes/reset'
+import { Route as ScheduleRouteImport } from './routes/schedule'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiExpenseReceiptIdRouteImport } from './routes/api/expense-receipt/$id'
+import { Route as ApiPublicPhotoIdRouteImport } from './routes/api/public-photo/$id'
 import { Route as ApiStudentPhotoIdRouteImport } from './routes/api/student-photo/$id'
 import { Route as ApiYoutubeCallbackRouteImport } from './routes/api/youtube/callback'
 import { Route as ApiYoutubeConnectRouteImport } from './routes/api/youtube/connect'
@@ -46,9 +49,19 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RentRoute = RentRouteImport.update({
+  id: '/rent',
+  path: '/rent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetRoute = ResetRouteImport.update({
   id: '/reset',
   path: '/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScheduleRoute = ScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -59,6 +72,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const ApiExpenseReceiptIdRoute = ApiExpenseReceiptIdRouteImport.update({
   id: '/api/expense-receipt/$id',
   path: '/api/expense-receipt/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicPhotoIdRoute = ApiPublicPhotoIdRouteImport.update({
+  id: '/api/public-photo/$id',
+  path: '/api/public-photo/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStudentPhotoIdRoute = ApiStudentPhotoIdRouteImport.update({
@@ -83,9 +101,12 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/rent': typeof RentRoute
   '/reset': typeof ResetRoute
+  '/schedule': typeof ScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/expense-receipt/$id': typeof ApiExpenseReceiptIdRoute
+  '/api/public-photo/$id': typeof ApiPublicPhotoIdRoute
   '/api/student-photo/$id': typeof ApiStudentPhotoIdRoute
   '/api/youtube/callback': typeof ApiYoutubeCallbackRoute
   '/api/youtube/connect': typeof ApiYoutubeConnectRoute
@@ -96,9 +117,12 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/rent': typeof RentRoute
   '/reset': typeof ResetRoute
+  '/schedule': typeof ScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/expense-receipt/$id': typeof ApiExpenseReceiptIdRoute
+  '/api/public-photo/$id': typeof ApiPublicPhotoIdRoute
   '/api/student-photo/$id': typeof ApiStudentPhotoIdRoute
   '/api/youtube/callback': typeof ApiYoutubeCallbackRoute
   '/api/youtube/connect': typeof ApiYoutubeConnectRoute
@@ -110,9 +134,12 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/rent': typeof RentRoute
   '/reset': typeof ResetRoute
+  '/schedule': typeof ScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/expense-receipt/$id': typeof ApiExpenseReceiptIdRoute
+  '/api/public-photo/$id': typeof ApiPublicPhotoIdRoute
   '/api/student-photo/$id': typeof ApiStudentPhotoIdRoute
   '/api/youtube/callback': typeof ApiYoutubeCallbackRoute
   '/api/youtube/connect': typeof ApiYoutubeConnectRoute
@@ -125,9 +152,12 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/privacy'
+    | '/rent'
     | '/reset'
+    | '/schedule'
     | '/api/auth/$'
     | '/api/expense-receipt/$id'
+    | '/api/public-photo/$id'
     | '/api/student-photo/$id'
     | '/api/youtube/callback'
     | '/api/youtube/connect'
@@ -138,9 +168,12 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/privacy'
+    | '/rent'
     | '/reset'
+    | '/schedule'
     | '/api/auth/$'
     | '/api/expense-receipt/$id'
+    | '/api/public-photo/$id'
     | '/api/student-photo/$id'
     | '/api/youtube/callback'
     | '/api/youtube/connect'
@@ -151,9 +184,12 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/privacy'
+    | '/rent'
     | '/reset'
+    | '/schedule'
     | '/api/auth/$'
     | '/api/expense-receipt/$id'
+    | '/api/public-photo/$id'
     | '/api/student-photo/$id'
     | '/api/youtube/callback'
     | '/api/youtube/connect'
@@ -165,9 +201,12 @@ export interface RootRouteChildren {
   JoinRoute: typeof JoinRoute
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
+  RentRoute: typeof RentRoute
   ResetRoute: typeof ResetRoute
+  ScheduleRoute: typeof ScheduleRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiExpenseReceiptIdRoute: typeof ApiExpenseReceiptIdRoute
+  ApiPublicPhotoIdRoute: typeof ApiPublicPhotoIdRoute
   ApiStudentPhotoIdRoute: typeof ApiStudentPhotoIdRoute
   ApiYoutubeCallbackRoute: typeof ApiYoutubeCallbackRoute
   ApiYoutubeConnectRoute: typeof ApiYoutubeConnectRoute
@@ -210,11 +249,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rent': {
+      id: '/rent'
+      path: '/rent'
+      fullPath: '/rent'
+      preLoaderRoute: typeof RentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset': {
       id: '/reset'
       path: '/reset'
       fullPath: '/reset'
       preLoaderRoute: typeof ResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/schedule': {
+      id: '/schedule'
+      path: '/schedule'
+      fullPath: '/schedule'
+      preLoaderRoute: typeof ScheduleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -229,6 +282,13 @@ declare module '@tanstack/react-router' {
       path: '/api/expense-receipt/$id'
       fullPath: '/api/expense-receipt/$id'
       preLoaderRoute: typeof ApiExpenseReceiptIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public-photo/$id': {
+      id: '/api/public-photo/$id'
+      path: '/api/public-photo/$id'
+      fullPath: '/api/public-photo/$id'
+      preLoaderRoute: typeof ApiPublicPhotoIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/student-photo/$id': {
@@ -261,9 +321,12 @@ const rootRouteChildren: RootRouteChildren = {
   JoinRoute: JoinRoute,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
+  RentRoute: RentRoute,
   ResetRoute: ResetRoute,
+  ScheduleRoute: ScheduleRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiExpenseReceiptIdRoute: ApiExpenseReceiptIdRoute,
+  ApiPublicPhotoIdRoute: ApiPublicPhotoIdRoute,
   ApiStudentPhotoIdRoute: ApiStudentPhotoIdRoute,
   ApiYoutubeCallbackRoute: ApiYoutubeCallbackRoute,
   ApiYoutubeConnectRoute: ApiYoutubeConnectRoute,

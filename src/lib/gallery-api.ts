@@ -25,7 +25,16 @@ export type GalleryItem = {
   has_file: boolean;
   is_sample: boolean;
   can_edit: boolean;
+  public_section: PublicSection;
 };
+
+/** Where a photo shows on the public website; "" keeps it team-only. */
+export const PUBLIC_SECTIONS = ["", "training", "competition", "medals"] as const;
+export type PublicSection = (typeof PUBLIC_SECTIONS)[number];
+
+function asSection(value: unknown): PublicSection {
+  return (PUBLIC_SECTIONS as readonly string[]).includes(String(value)) ? (String(value) as PublicSection) : "";
+}
 
 export type GalleryData = {
   albums: GalleryAlbum[];
@@ -132,6 +141,7 @@ type ItemRow = {
   is_sample: boolean;
   added_by: string;
   has_file: boolean;
+  public_section?: string;
 };
 
 async function loadItem(id: number): Promise<ItemRow | null> {
@@ -353,7 +363,7 @@ export const getGallery = createServerFn({ method: "GET" })
     `;
     const items = await sql<ItemRow>`
       select i.id, i.album_id, i.kind, i.title, i.athlete, i.discipline, i.caption,
-             i.poster, i.video_url, i.is_sample, i.added_by,
+             i.poster, i.video_url, i.is_sample, i.added_by, i.public_section,
              (b.item_id is not null) as has_file
       from gallery_items i
       left join gallery_blobs b on b.item_id = i.id
@@ -378,6 +388,7 @@ export const getGallery = createServerFn({ method: "GET" })
         has_file: asBool(row.has_file),
         is_sample: asBool(row.is_sample),
         can_edit: canEdit(role, context.userId, row),
+        public_section: asSection(row.public_section),
       })),
     };
   });
@@ -509,6 +520,38 @@ export const updateGalleryItem = createServerFn({ method: "POST" })
         discipline = ${data.discipline},
         caption = ${data.caption},
         video_url = ${nextUrl}
+      where id = ${data.id}
+    `;
+    return { ok: true };
+  });
+
+/** Owner and admins choose which photos appear on the public website. */
+export const setGalleryPublic = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw = obj(input);
+    const section = text(raw.section, 20);
+    if (!(PUBLIC_SECTIONS as readonly string[]).includes(section)) throw new Error("Pick where it shows");
+    return { id: idOf(raw), section: section as PublicSection };
+  })
+  .handler(async ({ context, data }) => {
+    const role = await requireMember(context.userId);
+    if (role !== "instructor" && role !== "owner") throw new Error("Only admins choose photos for the public site");
+    const sql = await getSql();
+    const rows = await sql<{ kind: string; is_sample: boolean; has_file: boolean }>`
+      select i.kind, i.is_sample, (b.item_id is not null) as has_file
+      from gallery_items i left join gallery_blobs b on b.item_id = i.id
+      where i.id = ${data.id}
+    `;
+    const item = rows[0];
+    if (!item) throw new Error("That photo is gone");
+    if (data.section && (item.kind !== "photo" || !asBool(item.has_file) || asBool(item.is_sample))) {
+      throw new Error("Only photos uploaded by the team can go on the public site");
+    }
+    await sql`
+      update gallery_items
+      set public_section = ${data.section},
+          public_order = case when ${data.section} = '' then 0 else extract(epoch from now())::integer end
       where id = ${data.id}
     `;
     return { ok: true };
