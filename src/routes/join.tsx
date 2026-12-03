@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { Boot } from "@/components/boot";
+import { markIntroSeen } from "@/lib/intro-seen";
 import { rememberJoinCode } from "@/lib/join-code";
 
 /**
@@ -18,8 +19,8 @@ function JoinLink() {
   const { code } = Route.useSearch();
   useEffect(() => {
     if (code) rememberJoinCode(code);
+    markIntroSeen();
     try {
-      sessionStorage.setItem("bj-intro", "1");
       sessionStorage.setItem("bj-signup", "1");
     } catch {
       // storage unavailable

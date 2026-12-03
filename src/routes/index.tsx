@@ -6,6 +6,7 @@ import { IntroFilm } from "@/components/intro-film";
 import { JoinStage } from "@/components/join-stage";
 import { PublicHome } from "@/components/public-site";
 import { getMembership } from "@/lib/dojo-api";
+import { introSeen, markIntroSeen } from "@/lib/intro-seen";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 export const Route = createFileRoute("/")({
@@ -27,18 +28,18 @@ function Home() {
   const [seen, setSeen] = useState<boolean | null>(null);
 
   useEffect(() => {
-    setSeen(sessionStorage.getItem("bj-intro") === "1");
+    setSeen(introSeen());
   }, []);
 
   if (isPending || seen === null) return <Boot />;
   // Visitors land straight on the public site; no intro film for them.
   if (!user) return <PublicHome />;
-  // The splash plays once per browser session for signed-in families.
+  // The splash plays once per device for signed-in families.
   if (!seen) {
     return (
       <IntroFilm
         onDone={() => {
-          sessionStorage.setItem("bj-intro", "1");
+          markIntroSeen();
           setSeen(true);
         }}
       />
