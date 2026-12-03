@@ -284,31 +284,75 @@ const SECTION_LABEL: Record<PublicPhoto["section"], string> = {
   medals: "Medals",
 };
 
+const STORY_PILLARS = [
+  {
+    title: "World-champion coaching",
+    body: "Point fighting and continuous fighting taught by an 8-time world champion instructor.",
+  },
+  {
+    title: "Run by families",
+    body: "A parent and coach co-op, so every decision is made with the kids' experience in mind.",
+  },
+  {
+    title: "A karate family",
+    body: "Encouraging, fun and educational. Teammates train together, travel together and cheer each other on.",
+  },
+];
+
 function StorySection({ medals, photos }: { medals?: PublicMedals; photos: PublicPhoto[] }) {
   const totalMedals = medals ? medals.gold + medals.silver + medals.bronze : 0;
   return (
     <section id="story" className="scroll-mt-20 border-t border-line/60">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
-        <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-end">
+        <div className="grid gap-10 lg:grid-cols-[1fr_1.15fr]">
           <div>
             <p className={kicker}>Our story</p>
             <h2 className={`${sectionTitle} mt-2`}>
-              Built for the
+              From black belts
               <br />
-              <span className="text-gold">competition floor</span>
+              <span className="text-gold">to competitors</span>
             </h2>
+            <p className="mt-6 max-w-md font-display text-2xl leading-snug tracking-wide text-paper/90">
+              Built by parents. Coached by a world champion. Grown into a karate family.
+            </p>
           </div>
           <div className="space-y-4 text-paper/85">
             <p>
-              Competition-focused karate is hard to find in our area. At Blue Jaguars it is the heart of what we do.
-              Athletes still earn their belts, but every class is built around getting them ready to step into the ring.
+              Blue Jaguars began with a group of parents and kids who weren&apos;t ready to stop. Our children had earned
+              their junior black belts, and they were hungry for more. We wanted to help them find a discipline that
+              would take everything they had learned to the next level. Competition was the answer.
             </p>
             <p>
-              Our athletes compete in forms, weapons and sparring on the Michigan Sport Karate Circuit and at national
-              events. They learn to perform under pressure, win and lose with respect, and cheer for their teammates.
+              To get them there, we brought in an 8-time world champion instructor to coach point fighting and
+              continuous fighting. That kind of expert, competition-focused coaching is rare in our area, and it changed
+              the way our athletes train, think and compete.
+            </p>
+            <p>
+              We&apos;re a privately run co-op: parents and coaches working side by side to give every athlete an
+              engaging experience on the mat and on tournament weekends. What started as a next step for a few black
+              belts has grown into something bigger. It&apos;s an encouraging, fun and educational place to train, a
+              real team, and a karate family.
+            </p>
+            <p className="text-paper">
+              Now we&apos;re opening our doors to new students. If your athlete is ready to sharpen their skills and
+              experience competition-style karate, come train with us.
+            </p>
+            <p>
+              <Link to="/" hash="visit" className="inline-flex min-h-11 items-center font-semibold text-blue hover:underline">
+                Book a visit →
+              </Link>
             </p>
           </div>
         </div>
+
+        <ul className="mt-12 grid gap-4 sm:grid-cols-3">
+          {STORY_PILLARS.map((pillar) => (
+            <li key={pillar.title} className="rounded-card border border-line bg-panel p-5">
+              <h3 className="font-display text-2xl tracking-wide text-paper">{pillar.title}</h3>
+              <p className="mt-2 text-sm text-mute">{pillar.body}</p>
+            </li>
+          ))}
+        </ul>
 
         {totalMedals > 0 ? (
           <dl className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
