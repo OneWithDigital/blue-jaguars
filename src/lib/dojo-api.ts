@@ -143,6 +143,16 @@ export type DueMark = {
   student_id: number;
   month: string;
   paid: boolean;
+  /** Parent who tapped "I've paid", empty when an admin marked it. */
+  reported_by_name: string;
+  reported_at: string;
+};
+
+/** The signed-in parent's dues for one month (their own athletes only). */
+export type MyDues = {
+  month: string;
+  dues_url: string;
+  athletes: Array<{ id: number; name: string; paid: boolean }>;
 };
 
 export type BoardPost = {
@@ -450,7 +460,8 @@ export const getPortal = createServerFn({ method: "GET" })
     const viewer_email = await userEmail(sql, context.userId);
     const dues = staff
       ? await sql<DueMark>`
-          select student_id, month, paid from dues order by month, student_id
+          select student_id, month, paid, reported_by_name, coalesce(reported_at::text, '') as reported_at
+          from dues order by month, student_id
         `
       : [];
     const posts = await sql<BoardPost>`
@@ -1423,8 +1434,73 @@ export const setDues = createServerFn({ method: "POST" })
     await sql`
       insert into dues (student_id, month, paid)
       values (${data.student_id}, ${data.month}, ${data.paid})
-      on conflict (student_id, month) do update set paid = ${data.paid}
+      on conflict (student_id, month) do update set paid = ${data.paid}, reported_by_name = '', reported_at = null
     `;
+    return { ok: true };
+  });
+
+/** A month a parent may see or report: this month or last (their clock may differ). */
+function nearMonth(value: unknown): string {
+  const month = isoMonth(value);
+  const now = new Date();
+  const allowed = [0, -1, 1].map((delta) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + delta, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
+  if (!allowed.includes(month)) throw new Error("Pick this month");
+  return month;
+}
+
+async function myAthletes(sql: Awaited<ReturnType<typeof getSql>>, userId: string) {
+  const email = await userEmail(sql, userId);
+  if (!email) return [];
+  return sql<{ id: number; student_name: string }>`
+    select id, student_name from students
+    where is_sample = false
+      and (lower(trim(parent_email)) = ${email} or lower(trim(parent2_email)) = ${email})
+    order by student_name
+  `;
+}
+
+/** Dues status for the viewer's own athletes, for the monthly reminder. */
+export const getMyDues = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => ({ month: nearMonth(obj(input).month) }))
+  .handler(async ({ context, data }): Promise<MyDues> => {
+    await requireMember(context.userId);
+    const sql = await getSql();
+    const athletes = await myAthletes(sql, context.userId);
+    const settings = await sql<{ dues_url: string }>`select dues_url from dojo_settings where id = 1`;
+    const paid = athletes.length
+      ? await sql<{ student_id: number }>`select student_id from dues where month = ${data.month} and paid = true`
+      : [];
+    const paidIds = new Set(paid.map((row) => asNum(row.student_id)));
+    return {
+      month: data.month,
+      dues_url: settings[0]?.dues_url ?? "",
+      athletes: athletes.map((row) => ({ id: asNum(row.id), name: row.student_name, paid: paidIds.has(asNum(row.id)) })),
+    };
+  });
+
+/** "I've paid": marks every athlete in the viewer's family paid for the month. */
+export const reportDuesPaid = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => ({ month: nearMonth(obj(input).month) }))
+  .handler(async ({ context, data }) => {
+    await requireMember(context.userId);
+    const sql = await getSql();
+    const athletes = await myAthletes(sql, context.userId);
+    if (!athletes.length) throw new Error("Your athletes aren't linked to your email yet. Ask your coach.");
+    const name = (await userName(sql, context.userId)) || "A parent";
+    for (const row of athletes) {
+      await sql`
+        insert into dues (student_id, month, paid, reported_by_name, reported_at)
+        values (${asNum(row.id)}, ${data.month}, true, ${name}, now())
+        on conflict (student_id, month) do update
+          set paid = true, reported_by_name = ${name}, reported_at = now()
+          where dues.paid = false
+      `;
+    }
     return { ok: true };
   });
 
