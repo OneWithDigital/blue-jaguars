@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { errText } from "@/components/boot";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { addDaysISO, clock, DISCIPLINES, localDateISO, WEEKDAYS } from "@/lib/dojo";
+import { meetsOn } from "@/lib/studio";
 import {
   getPublicSchedule,
   getPublicSite,
@@ -17,11 +18,24 @@ import {
   type PublicMedals,
   type PublicPhoto,
   type PublicSchedule,
+  type PublicStudioBlock,
 } from "@/lib/public-api";
 
 const field = "w-full rounded-lg border border-line bg-ink px-3 py-3 text-paper placeholder:text-mute/60";
 const kicker = "font-display text-sm tracking-[0.3em] text-gold uppercase";
 const sectionTitle = "font-display text-4xl leading-none tracking-wide sm:text-5xl";
+
+/** Weekly classes still running (not one-time sessions, not ended). */
+function weeklyClasses(classes: PublicClass[]): PublicClass[] {
+  const today = localDateISO();
+  return classes.filter((item) => !item.one_off_date && (!item.ends_on || item.ends_on >= today));
+}
+
+/** Rented time still running. */
+function currentStudio(blocks: PublicStudioBlock[]): PublicStudioBlock[] {
+  const today = localDateISO();
+  return blocks.filter((block) => !block.ends_on || block.ends_on >= today);
+}
 
 function usePublicSite() {
   return useQuery({ queryKey: ["public-site"], queryFn: () => getPublicSite(), staleTime: 5 * 60_000 });
@@ -222,13 +236,13 @@ export function PublicHome() {
 
       <StorySection medals={data?.medals} photos={data?.photos ?? []} />
 
-      {data?.classes.length ? (
+      {data && weeklyClasses(data.classes).length ? (
         <section id="classes" className="scroll-mt-20 border-y border-line/60 bg-panel/40">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
             <p className={kicker}>Classes</p>
             <h2 className={`${sectionTitle} mt-2`}>Weekly training</h2>
             <p className="mt-4 max-w-2xl text-mute">New athletes are welcome to visit a class before joining. Pick one in the form below and we'll confirm.</p>
-            <ClassList classes={data.classes} />
+            <ClassList classes={weeklyClasses(data.classes)} />
             <p className="mt-6">
               <Link to="/schedule" className="inline-flex min-h-11 items-center text-blue hover:underline">
                 See the month calendar →
@@ -576,7 +590,8 @@ const RENT_DETAILS = [
 
 export function RentPage() {
   const site = usePublicSite();
-  const classes = site.data?.classes ?? [];
+  const classes = weeklyClasses(site.data?.classes ?? []);
+  const booked = currentStudio(site.data?.studio ?? []);
   return (
     <PublicShell>
       <Hero
@@ -631,10 +646,14 @@ export function RentPage() {
           <p className={kicker}>Karate comes first</p>
           <h2 className="mt-2 font-display text-4xl leading-none tracking-wide">When the studio is busy</h2>
           <p className="mt-4 text-mute">
-            Our team trains at these times each week, so rentals fit around them, with time left for arrivals, setup and
+            Our team trains, and other renters have the studio, at these times each week. New rentals fit around them, with time left for arrivals, setup and
             cleaning. Everything else is open to ask about.
           </p>
-          {classes.length ? <BusyWeek classes={classes} /> : <p className="mt-6 text-sm text-mute">Ask us for current open times.</p>}
+          {classes.length || booked.length ? (
+            <BusyWeek classes={classes} booked={booked} />
+          ) : (
+            <p className="mt-6 text-sm text-mute">Ask us for current open times.</p>
+          )}
         </div>
         <div>
           <p className={kicker}>What we'll agree on</p>
@@ -667,10 +686,13 @@ export function RentPage() {
   );
 }
 
-function BusyWeek({ classes }: { classes: PublicClass[] }) {
+function BusyWeek({ classes, booked }: { classes: PublicClass[]; booked: PublicStudioBlock[] }) {
   const days = WEEKDAYS.map((label, weekday) => ({
     label,
-    blocks: classes.filter((item) => item.weekday === weekday),
+    blocks: [
+      ...classes.filter((item) => item.weekday === weekday),
+      ...booked.filter((block) => block.weekday === weekday),
+    ].sort((a, b) => a.start_time.localeCompare(b.start_time)),
   })).filter((day) => day.blocks.length);
   return (
     <ul className="mt-6 divide-y divide-line rounded-card border border-line">
@@ -755,9 +777,9 @@ function classLabel(item: PublicClass): string {
 
 function VisitPicker({ form, set }: { form: FormState; set: (key: keyof FormState) => (value: string) => void }) {
   const site = usePublicSite();
-  const classes = site.data?.classes ?? [];
+  const classes = weeklyClasses(site.data?.classes ?? []);
   const picked = classes.find((item) => classLabel(item) === form.visit_class) ?? null;
-  const dates = picked ? nextClassDates(picked.weekday, 6) : [];
+  const dates = picked ? nextClassDates(picked.weekday, 12).filter((day) => meetsOn(picked, day)).slice(0, 6) : [];
   if (!classes.length) {
     return (
       <div className="grid gap-4 sm:grid-cols-2">
@@ -964,7 +986,7 @@ export function InquiryForm({ kind }: { kind: InquiryKind }) {
 /* ---------------------------------------------------------- schedule page */
 
 type DayEntry =
-  | { type: "class"; key: string; time: string; title: string; detail: string }
+  | { type: "class" | "booked"; key: string; time: string; sort: string; title: string; detail: string }
   | { type: "event"; key: string; title: string; detail: string; url: string };
 
 function monthKey(iso: string): string {
@@ -983,8 +1005,6 @@ function monthTitle(key: string): string {
 }
 
 function entriesFor(day: string, schedule: PublicSchedule): DayEntry[] {
-  const [y, m, d] = day.split("-").map(Number);
-  const weekday = new Date(y, m - 1, d).getDay();
   const events: DayEntry[] = schedule.events
     .filter((event) => event.event_date === day)
     .map((event) => ({
@@ -995,16 +1015,35 @@ function entriesFor(day: string, schedule: PublicSchedule): DayEntry[] {
       url: event.info_url,
     }));
   const classes: DayEntry[] = schedule.classes
-    .filter((item) => item.weekday === weekday && !schedule.skips.some((skip) => skip.class_id === item.id && skip.day === day))
+    .filter((item) => meetsOn(item, day) && !schedule.skips.some((skip) => skip.class_id === item.id && skip.day === day))
     .map((item) => ({
       type: "class",
       key: `c${item.id}`,
       time: clock(item.start_time),
+      sort: item.start_time,
       title: item.title,
       detail: `${clock(item.start_time)} to ${clock(item.end_time)}${item.ages ? ` · ${item.ages}` : ""}`,
     }));
-  return [...events, ...classes];
+  const booked: DayEntry[] = schedule.studio
+    .filter((block) => meetsOn(block, day))
+    .map((block, index) => ({
+      type: "booked",
+      key: `b${index}-${block.start_time}`,
+      time: clock(block.start_time),
+      sort: block.start_time,
+      title: "Studio booked",
+      detail: `${clock(block.start_time)} to ${clock(block.end_time)}`,
+    }));
+  const timed = [...classes, ...booked].sort((a, b) => (a.type !== "event" && b.type !== "event" ? a.sort.localeCompare(b.sort) : 0));
+  return [...events, ...timed];
 }
+
+const ENTRY_DOT: Record<DayEntry["type"], string> = { class: "bg-blue", booked: "bg-mute", event: "bg-gold" };
+const ENTRY_CHIP: Record<DayEntry["type"], string> = {
+  class: "bg-blue/15 text-paper",
+  booked: "border border-line text-mute",
+  event: "bg-gold/20 font-semibold text-paper",
+};
 
 export function SchedulePage() {
   const schedule = useQuery({ queryKey: ["public-schedule"], queryFn: () => getPublicSchedule(), staleTime: 5 * 60_000 });
@@ -1030,6 +1069,7 @@ export function SchedulePage() {
           <div className="mt-6 flex flex-wrap gap-4 text-sm">
             <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-blue" />Class</span>
             <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-gold" />Tournament or event</span>
+            <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-mute" />Studio booked</span>
           </div>
         </div>
       </section>
@@ -1108,7 +1148,7 @@ function MonthView({ month, today, schedule }: { month: string; today: string; s
               <ul className="mt-2 space-y-2">
                 {entries.map((entry) => (
                   <li key={entry.key} className="flex gap-3">
-                    <span aria-hidden="true" className={"mt-1.5 size-2.5 shrink-0 rounded-full " + (entry.type === "class" ? "bg-blue" : "bg-gold")} />
+                    <span aria-hidden="true" className={"mt-1.5 size-2.5 shrink-0 rounded-full " + ENTRY_DOT[entry.type]} />
                     <span>
                       <span className="block text-paper">{entry.title}</span>
                       {entry.detail ? <span className="block text-sm text-mute">{entry.detail}</span> : null}
@@ -1159,12 +1199,12 @@ function MonthView({ month, today, schedule }: { month: string; today: string; s
                       title={`${entry.title}${entry.detail ? ` · ${entry.detail}` : ""}`}
                       className={
                         "rounded px-1.5 py-1 text-xs leading-tight break-words " +
-                        (entry.type === "class" ? "bg-blue/15 text-paper" : "bg-gold/20 font-semibold text-paper")
+                        ENTRY_CHIP[entry.type]
                       }
                     >
-                      {entry.type === "class" ? (
+                      {entry.type !== "event" ? (
                         <>
-                          <span className="block text-[0.7rem] text-blue">{entry.time}</span>
+                          <span className={"block text-[0.7rem] " + (entry.type === "class" ? "text-blue" : "text-mute")}>{entry.time}</span>
                           {entry.title}
                         </>
                       ) : (

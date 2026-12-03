@@ -12,6 +12,19 @@ export type PublicClass = {
   title: string;
   ages: string;
   focus: string;
+  /** A one-time class on this day (otherwise weekly). */
+  one_off_date: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+};
+
+/** Rented studio time, shown publicly as "Studio booked" with no renter name. */
+export type PublicStudioBlock = {
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  starts_on: string;
+  ends_on: string | null;
 };
 
 export type PublicEvent = {
@@ -48,6 +61,8 @@ export type PublicSite = {
   events: PublicEvent[];
   photos: PublicPhoto[];
   medals: PublicMedals;
+  /** Rented studio time from active renters, no names. */
+  studio: PublicStudioBlock[];
 };
 
 export const RENTAL_ACTIVITIES = [
@@ -69,6 +84,8 @@ export type PublicSchedule = {
   events: PublicEvent[];
   /** Class nights that are cancelled: class id and YYYY-MM-DD day. */
   skips: Array<{ class_id: number; day: string }>;
+  /** Rented studio time from active renters, no names. */
+  studio: PublicStudioBlock[];
 };
 
 export type InquiryRow = {
@@ -106,9 +123,12 @@ export const getPublicSite = createServerFn({ method: "GET" }).handler(async ():
     select name, motto, city from dojo_settings where id = 1
   `;
   const classes = await sql<PublicClass>`
-    select id, weekday, start_time, end_time, title, ages, focus
+    select id, weekday, start_time, end_time, title, ages, focus,
+           one_off_date::text as one_off_date, starts_on::text as starts_on, ends_on::text as ends_on
     from class_sessions
     where is_sample = false
+      and (one_off_date is null or one_off_date >= current_date - 62)
+      and (ends_on is null or ends_on >= current_date - 62)
     order by weekday, start_time
   `;
   const events = await sql<PublicEvent>`
@@ -137,6 +157,13 @@ export const getPublicSite = createServerFn({ method: "GET" }).handler(async ():
     where is_sample = false
   `;
   const m = medalRows[0];
+  const studio = await sql<PublicStudioBlock>`
+    select s.weekday, s.start_time, s.end_time, s.starts_on::text as starts_on, s.ends_on::text as ends_on
+    from studio_slots s
+    join studio_renters r on r.id = s.renter_id and r.status = 'active'
+    where s.ends_on is null or s.ends_on >= current_date - 62
+    order by s.weekday, s.start_time
+  `;
   return {
     name: settings[0]?.name || "Blue Jaguars",
     motto: settings[0]?.motto || "",
@@ -150,6 +177,7 @@ export const getPublicSite = createServerFn({ method: "GET" }).handler(async ():
       bronze: Number(m?.bronze ?? 0),
       events: Number(m?.events ?? 0),
     },
+    studio: studio.map((row) => ({ ...row, weekday: Number(row.weekday) })),
   };
 });
 
@@ -160,9 +188,12 @@ export const getPublicSite = createServerFn({ method: "GET" }).handler(async ():
 export const getPublicSchedule = createServerFn({ method: "GET" }).handler(async (): Promise<PublicSchedule> => {
   const sql = await getSql();
   const classes = await sql<PublicClass>`
-    select id, weekday, start_time, end_time, title, ages, focus
+    select id, weekday, start_time, end_time, title, ages, focus,
+           one_off_date::text as one_off_date, starts_on::text as starts_on, ends_on::text as ends_on
     from class_sessions
     where is_sample = false
+      and (one_off_date is null or one_off_date >= current_date - 62)
+      and (ends_on is null or ends_on >= current_date - 62)
     order by weekday, start_time
   `;
   const events = await sql<PublicEvent>`
@@ -179,10 +210,18 @@ export const getPublicSchedule = createServerFn({ method: "GET" }).handler(async
     join class_sessions c on c.id = s.class_id and c.is_sample = false
     where s.day >= (date_trunc('month', current_date) - interval '1 month')::date
   `;
+  const studio = await sql<PublicStudioBlock>`
+    select s.weekday, s.start_time, s.end_time, s.starts_on::text as starts_on, s.ends_on::text as ends_on
+    from studio_slots s
+    join studio_renters r on r.id = s.renter_id and r.status = 'active'
+    where s.ends_on is null or s.ends_on >= current_date - 62
+    order by s.weekday, s.start_time
+  `;
   return {
     classes,
     events: events.map((row) => ({ ...row, id: Number(row.id) })),
     skips: skips.map((row) => ({ class_id: Number(row.class_id), day: row.day })),
+    studio: studio.map((row) => ({ ...row, weekday: Number(row.weekday) })),
   };
 });
 

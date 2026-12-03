@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CircleCheck,
   Clapperboard,
+  DoorOpen,
   ExternalLink,
   GraduationCap,
   KeyRound,
@@ -107,6 +108,7 @@ import { FeedbackButton, FeedbackInbox, FeedbackSheet, TourButton, WelcomeTour }
 import { InquiryInbox } from "@/components/inquiry-inbox";
 import { JoinLinkCard } from "@/components/join-link";
 import { Books } from "@/components/books";
+import { Studio } from "@/components/studio";
 
 const NAV: { id: Section; label: string; icon: typeof LayoutGrid; staff?: boolean; owner?: boolean }[] = [
   { id: "home", label: "Floor", icon: LayoutGrid },
@@ -119,6 +121,7 @@ const NAV: { id: Section; label: string; icon: typeof LayoutGrid; staff?: boolea
   { id: "roster", label: "Roster", icon: Users },
   { id: "gear", label: "Gear", icon: ShoppingBag },
   { id: "desk", label: "Desk", icon: Settings, staff: true },
+  { id: "studio", label: "Studio", icon: DoorOpen, staff: true },
   { id: "books", label: "Books", icon: Wallet, owner: true },
 ];
 
@@ -289,6 +292,9 @@ export function TeamRoom({ section }: { section: Section }) {
           {section === "roster" ? <Roster data={data} /> : null}
           {section === "gear" ? <Gear data={data} /> : null}
           {section === "desk" ? <Desk data={data} /> : null}
+          {section === "studio" ? (
+            isStaff(data.role) ? <Studio /> : <p className="text-mute">The studio book is for the owner and admins.</p>
+          ) : null}
           {section === "books" ? (
             data.role === "owner" ? <Books /> : <p className="text-mute">The books are for the owner only.</p>
           ) : null}
