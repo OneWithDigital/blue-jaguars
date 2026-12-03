@@ -105,6 +105,7 @@ import { Boot, errText } from "@/components/boot";
 import { Gallery, LatestFilm } from "@/components/gallery";
 import { FeedbackButton, FeedbackInbox, FeedbackSheet, TourButton, WelcomeTour } from "@/components/welcome";
 import { InquiryInbox } from "@/components/inquiry-inbox";
+import { DuesPrompt } from "@/components/dues-prompt";
 import { JoinLinkCard } from "@/components/join-link";
 import { Books } from "@/components/books";
 
@@ -295,6 +296,7 @@ export function TeamRoom({ section }: { section: Section }) {
         </main>
       </div>
       <WelcomeTour open={tourOpen} onOpenChange={setTourOpen} onFeedback={() => setFeedbackOpen(true)} />
+      {!tourOpen && !feedbackOpen ? <DuesPrompt /> : null}
       <FeedbackSheet open={feedbackOpen} onOpenChange={setFeedbackOpen} page={section} />
     </div>
   );
@@ -1847,16 +1849,30 @@ function DuesLedger({ data }: { data: PortalData }) {
         </div>
       </div>
       <p className="mb-3 max-w-2xl text-sm text-mute">
-        {paidCount} of {data.students.length} marked paid. Families do not see this list. They use Pay monthly dues on the floor.
+        {paidCount} of {data.students.length} marked paid. Families do not see this list. From the 1st of each month, parents
+        get a reminder to pay; tapping &ldquo;I&apos;ve paid&rdquo; marks their family paid here as &ldquo;reported&rdquo;.
       </p>
       <ul className="divide-y divide-line rounded-2xl border border-line">
         {data.students.map((student) => {
-          const paid = data.dues.some((due) => due.student_id === student.id && due.month === month && due.paid);
+          const mark = data.dues.find((due) => due.student_id === student.id && due.month === month);
+          const paid = Boolean(mark?.paid);
+          const reportedOn = mark?.reported_at
+            ? new Date(mark.reported_at.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"))
+            : null;
           return (
             <li key={student.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <span>
                 <span className="block">{student.student_name}</span>
                 <span className="text-mute">{student.parent_name}</span>
+                {paid && mark?.reported_by_name ? (
+                  <span className="block text-xs text-gold">
+                    Reported paid by {mark.reported_by_name}
+                    {reportedOn && !Number.isNaN(reportedOn.getTime())
+                      ? ` · ${reportedOn.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
+                      : ""}
+                    . Check Bluevine.
+                  </span>
+                ) : null}
               </span>
               <button
                 type="button"
