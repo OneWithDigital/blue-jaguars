@@ -19,7 +19,6 @@ function JoinLink() {
   useEffect(() => {
     if (code) rememberJoinCode(code);
     try {
-      sessionStorage.setItem("bj-intro", "1");
       sessionStorage.setItem("bj-signup", "1");
     } catch {
       // storage unavailable

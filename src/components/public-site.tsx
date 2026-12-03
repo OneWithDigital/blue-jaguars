@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { errText } from "@/components/boot";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { addDaysISO, clock, DISCIPLINES, localDateISO, WEEKDAYS } from "@/lib/dojo";
 import {
   getPublicSchedule,
@@ -28,6 +29,23 @@ function usePublicSite() {
 
 /* ------------------------------------------------------------------ shell */
 
+/** "Team room" for signed-in families, "Parents sign in" for everyone else. */
+function AccountLink({ className, onClick }: { className: string; onClick?: () => void }) {
+  const { user, isPending } = useCurrentUserState();
+  if (user && !isPending) {
+    return (
+      <Link to="/app" search={{ section: "home" }} onClick={onClick} className={className}>
+        Team room
+      </Link>
+    );
+  }
+  return (
+    <Link to="/login" onClick={onClick} className={className}>
+      Parents sign in
+    </Link>
+  );
+}
+
 function PublicHeader() {
   const [open, setOpen] = useState(false);
   const links: Array<{ label: string; to: string; hash?: string }> = [
@@ -49,9 +67,7 @@ function PublicHeader() {
               {link.label}
             </Link>
           ))}
-          <Link to="/login" className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-paper hover:border-blue">
-            Parents sign in
-          </Link>
+          <AccountLink className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-paper hover:border-blue" />
         </nav>
         <button
           type="button"
@@ -77,9 +93,10 @@ function PublicHeader() {
               {link.label}
             </Link>
           ))}
-          <Link to="/login" onClick={() => setOpen(false)} className="mt-3 flex min-h-11 items-center justify-center rounded-full bg-blue font-semibold text-ink">
-            Parents sign in
-          </Link>
+          <AccountLink
+            onClick={() => setOpen(false)}
+            className="mt-3 flex min-h-11 items-center justify-center rounded-full bg-blue font-semibold text-ink"
+          />
         </nav>
       ) : null}
     </header>
@@ -97,7 +114,7 @@ function PublicFooter({ name }: { name: string }) {
           <Link to="/" hash="visit" className="hover:text-paper">Visit or join</Link>
           <Link to="/schedule" className="hover:text-paper">Schedule</Link>
           <Link to="/rent" className="hover:text-paper">Rent the studio</Link>
-          <Link to="/login" className="hover:text-paper">Parents sign in</Link>
+          <AccountLink className="hover:text-paper" />
           <Link to="/privacy" className="hover:text-paper">Privacy</Link>
         </nav>
       </div>
